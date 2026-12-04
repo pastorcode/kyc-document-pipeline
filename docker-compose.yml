@@ -1,0 +1,17 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: kyc, POSTGRES_PASSWORD: kyc, POSTGRES_DB: kyc }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U kyc"], interval: 3s, retries: 10 }
+  api:
+    build: .
+    ports: ["3000:3000"]
+    environment:
+      DB_TYPE: postgres
+      DATABASE_URL: postgres://kyc:kyc@db:5432/kyc
+      OPERATOR_API_KEY: ${OPERATOR_API_KEY:-change-me}
+      PII_SALT: ${PII_SALT:-change-me-salt}
+      EXTRACTOR: ${EXTRACTOR:-mock}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-5-5}
+    depends_on: { db: { condition: service_healthy } }

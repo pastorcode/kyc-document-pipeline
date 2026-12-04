@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>KYC Review Console</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1d2433}
+header{background:#14324f;color:#fff;padding:12px 24px;display:flex;gap:10px;align-items:center}header h1{font-size:16px;margin:0;flex:1}
+input,button,textarea{font:inherit;padding:6px 10px;border-radius:6px;border:1px solid #c9ced8}button{cursor:pointer;background:#fff}
+main{padding:20px 24px;display:grid;grid-template-columns:320px 1fr;gap:20px}section{background:#fff;border:1px solid #e3e6ec;border-radius:10px;padding:14px}
+.item{padding:8px;border-bottom:1px solid #eef0f4;cursor:pointer}.item:hover{background:#f3f5f8}
+.pass{color:#1a7f4b}.review{color:#a15c00}.fail{color:#b42318;font-weight:600}
+table{width:100%;border-collapse:collapse}td,th{padding:6px;border-bottom:1px solid #eef0f4;text-align:left}
+.banner{background:#fff4d6;padding:8px 24px;font-size:13px}.cards{display:flex;gap:10px;margin-bottom:12px}.card{background:#f6f7f9;padding:8px 12px;border-radius:8px}
+</style></head><body>
+<header><h1>KYC / KYB Review Console</h1><input id="key" type="password" placeholder="Operator API key"><input id="who" value="compliance.officer"><button onclick="load()">Load</button></header>
+<div class="banner">Demo build: all documents and identities are synthetic.</div>
+<main><section><div class="cards" id="m"></div><h3>Review queue</h3><div id="queue"></div></section><section id="detail">Select a case.</section></main>
+<script>
+const h=()=>({'x-api-key':key.value,'x-operator-id':who.value,'content-type':'application/json'});
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const get=p=>fetch(p,{headers:h()}).then(r=>r.json());
+async function load(){const[q,m]=await Promise.all([get('/review-queue'),get('/metrics')]);
+m.innerHTML=`<div class=card>Cases <b>${m.cases}</b></div><div class=card>Straight-through <b>${Math.round(m.straightThroughRate*100)}%</b></div><div class=card>Corrections <b>${Math.round(m.reviewerCorrectionRate*100)}%</b></div>`;
+queue.innerHTML=q.map(c=>`<div class=item onclick="show('${c.id}')"><b>${esc(c.applicant.businessName||c.applicant.fullName)}</b><br><small>${esc(c.status)}</small></div>`).join('')||'Queue empty';}
+async function show(id){const d=await get('/cases/'+id);
+detail.innerHTML=`<h3>${esc(d.case.applicant.fullName)} <small>(${esc(d.case.status)})</small></h3>
+<h4>Rule results</h4><table>${(d.case.ruleResults||[]).map(r=>`<tr><td>${esc(r.rule)}</td><td class="${r.outcome}">${r.outcome}</td><td>${esc(r.message)}</td></tr>`).join('')}</table>
+${d.documents.map(doc=>`<h4>${esc(doc.docType)}</h4><table>${Object.entries(doc.fields).map(([k,f])=>`<tr><td>${esc(k)}</td><td>${esc(f.value)}</td><td class="${f.confidence<0.85?'review':'pass'}">${f.confidence}</td></tr>`).join('')}</table>`).join('')}
+<p><textarea id=note rows=2 style="width:100%" placeholder="Reviewer note (required)"></textarea></p>
+<button onclick="decide('${id}','approve')">Approve</button> <button onclick="decide('${id}','decline')">Decline</button>`;}
+async function decide(id,decision){const r=await fetch(`/cases/${id}/review`,{method:'POST',headers:h(),body:JSON.stringify({decision,note:note.value||'-'})});if(!r.ok)alert((await r.json()).message);load();show(id);}
+</script></body></html>
